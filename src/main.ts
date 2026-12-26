@@ -4,8 +4,12 @@ import { drawWaveform } from "./drawWaveform";
 import { drawZoom } from "./drawZoom";
 import { findHarmonics } from "./findHarmonics";
 import { findPeak } from "./findPeak";
+import { createKeyboard, KEYS } from "./keyboard";
+import { keyPitch } from "./keyPitch";
+import { buildKeySound, type Instrument } from "./keySound";
 import { loadSound } from "./loadSound";
 import { describeVolume, measureVolume } from "./measureVolume";
+import { playKey } from "./playKey";
 import { playSound } from "./playSound";
 import { rebuildSound } from "./rebuildSound";
 import { showHarmonics } from "./showHarmonics";
@@ -31,12 +35,18 @@ const copyNote = document.querySelector<HTMLElement>("#copy-note")!;
 const copyCanvas = document.querySelector<HTMLCanvasElement>("#copy-waveform")!;
 const playOriginalButton = document.querySelector<HTMLButtonElement>("#play-original")!;
 const playCopyButton = document.querySelector<HTMLButtonElement>("#play-copy")!;
+const keyboardSection = document.querySelector<HTMLElement>("#keyboard")!;
+const keyboardNote = document.querySelector<HTMLElement>("#keyboard-note")!;
+const keysContainer = document.querySelector<HTMLElement>("#keys")!;
 
 const context = new AudioContext();
 
 // `|` means "or": there is either a sound, or nothing loaded yet.
 let sound: AudioBuffer | undefined;
 let copy: AudioBuffer | undefined;
+let instrument: Instrument | undefined;
+// Sounds already built for each key, so each one is only built once.
+const keySounds = new Map<number, AudioBuffer>();
 
 function showStatus(message: string, isError = false): void {
   statusText.textContent = message;
@@ -103,6 +113,41 @@ function showCopy(sound: AudioBuffer, pitch: number): void {
     ? `Built only from the volume and ${snapshots.length} snapshots of the harmonics.`
     : "Silent: no snapshots of the harmonics yet.";
   drawWaveform(copyCanvas, samples, peak, measureVolume(samples, sampleRate));
+
+  instrument = { original, snapshots, pitch, sampleRate };
+  keyboardSection.hidden = false;
+  keyboardNote.textContent = "Click the keys, or press the letters on your computer keyboard.";
+}
+
+/** Finds the C at the start of the octave that holds this pitch. */
+function findLowestC(pitch: number): { frequency: number; octave: number } {
+  const middleC = 261.63;
+  const stepsAway = Math.round(12 * Math.log2(pitch / middleC));
+  const octavesAway = Math.floor(stepsAway / 12);
+  return { frequency: middleC * 2 ** octavesAway, octave: 4 + octavesAway };
+}
+
+function pressKey(step: number): (() => void) | undefined {
+  if (!instrument) return undefined;
+
+  const lowest = findLowestC(instrument.pitch);
+  const pitch = keyPitch(lowest.frequency, step);
+  if (!(pitch > 0)) {
+    keyboardNote.textContent = "This key has no pitch.";
+    return undefined;
+  }
+
+  let keySound = keySounds.get(step);
+  if (!keySound) {
+    const samples = buildKeySound(instrument, pitch);
+    keySound = context.createBuffer(1, samples.length, instrument.sampleRate);
+    keySound.copyToChannel(samples, 0);
+    keySounds.set(step, keySound);
+  }
+
+  const octave = lowest.octave + (step === 12 ? 1 : 0);
+  keyboardNote.textContent = `${KEYS[step].name}${octave}: ${pitch.toFixed(1)} Hz`;
+  return playKey(keySound, context);
 }
 
 async function openFile(file: File): Promise<void> {
@@ -113,6 +158,9 @@ async function openFile(file: File): Promise<void> {
   harmonicsSection.hidden = true;
   copySection.hidden = true;
   copy = undefined;
+  keyboardSection.hidden = true;
+  instrument = undefined;
+  keySounds.clear();
   showStatus(`Loading ${file.name}…`);
 
   try {
@@ -152,3 +200,5 @@ for (const button of [playButton, playOriginalButton]) {
 playCopyButton.addEventListener("click", () => {
   if (copy) void playSound(copy, context);
 });
+
+createKeyboard(keysContainer, pressKey);
