@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sound Matcher</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Sound Matcher</h1>
+      <p>Load a recording of one note.</p>
+
+      <label for="file">Sound file</label>
+      <input id="file" type="file" accept="audio/*" />
+
+      <div class="buttons">
+        <button id="example" type="button">Use the example note</button>
+        <button id="play" type="button" disabled>Play</button>
+      </div>
+
+      <p id="status" role="status">No sound loaded.</p>
+
+      <figure id="wave" hidden>
+        <canvas id="waveform" width="1088" height="320" role="img" aria-label="Waveform of the loaded sound"></canvas>
+        <figcaption id="peak"></figcaption>
+      </figure>
+
+      <figure id="zoom" hidden>
+        <canvas id="zoomed" width="1088" height="320" role="img" aria-label="Zoomed-in view of the wave"></canvas>
+        <figcaption>Zoomed in: 0.025 seconds</figcaption>
+        <p id="pitch"></p>
+      </figure>
+
+      <section id="harmonics" hidden>
+        <h2>Harmonics</h2>
+        <p id="harmonics-note"></p>
+        <ol id="harmonics-list"></ol>
+      </section>
+
+      <section id="copy" hidden>
+        <h2>The copy</h2>
+        <p id="copy-note"></p>
+        <canvas id="copy-waveform" width="1088" height="320" role="img" aria-label="Waveform of the copy"></canvas>
+        <div class="buttons">
+          <button id="play-original" type="button">A: Play original</button>
+          <button id="play-copy" type="button">B: Play copy</button>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
