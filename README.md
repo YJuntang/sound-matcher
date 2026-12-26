@@ -2,6 +2,8 @@
 
 Load a recording of one note, see what it is made of, and hear a rebuilt copy next to the original. It runs entirely in the browser, so your sounds are never uploaded.
 
+**[Try it live](https://yjuntang.github.io/sound-matcher/)**
+
 ![Sound Matcher showing a note's waveform, pitch and harmonics](docs/screenshot.jpg)
 
 ## How it works
