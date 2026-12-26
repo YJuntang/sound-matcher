@@ -2,13 +2,14 @@
 import { detectPitch } from "./detectPitch";
 import { drawWaveform } from "./drawWaveform";
 import { drawZoom } from "./drawZoom";
-import { findHarmonics, type Harmonic } from "./findHarmonics";
+import { findHarmonics } from "./findHarmonics";
 import { findPeak } from "./findPeak";
 import { loadSound } from "./loadSound";
 import { describeVolume, measureVolume } from "./measureVolume";
 import { playSound } from "./playSound";
 import { rebuildSound } from "./rebuildSound";
 import { showHarmonics } from "./showHarmonics";
+import { takeSnapshots } from "./takeSnapshots";
 
 // The <...> tells TypeScript which kind of element to expect.
 // The ! says "this element definitely exists" (it's in index.html).
@@ -53,8 +54,8 @@ function showWaveform(sound: AudioBuffer): void {
   peakText.textContent = `Biggest sample: ${peak.toFixed(2)}. ${describeVolume(volumes)}`;
 }
 
-/** Shows the pitch and harmonics, and returns the harmonics for the copy. */
-function showPitch(sound: AudioBuffer): Harmonic[] {
+/** Shows the pitch and harmonics, and returns the pitch if there is one. */
+function showPitch(sound: AudioBuffer): number | undefined {
   const samples = sound.getChannelData(0);
   const { sampleRate } = sound;
 
@@ -73,7 +74,7 @@ function showPitch(sound: AudioBuffer): Harmonic[] {
     ? `Pitch: ${pitch.frequency.toFixed(1)} Hz`
     : "Pitch: not found";
 
-  if (!pitch) return [];
+  if (!pitch) return undefined;
   // A short stretch is enough, and the note barely changes during it.
   const stretch = steady.subarray(0, 4096);
   const harmonics = findHarmonics(stretch, pitch.frequency, sampleRate);
@@ -82,16 +83,15 @@ function showPitch(sound: AudioBuffer): Harmonic[] {
     ? "Each bar is compared with the strongest one."
     : "None found.";
   showHarmonics(harmonicsList, harmonics);
-  return harmonics;
+  return pitch.frequency;
 }
 
-function showCopy(sound: AudioBuffer, harmonics: Harmonic[]): void {
-  if (harmonics.length === 0) return;
-
-  const original = sound.getChannelData(0);
+function showCopy(sound: AudioBuffer, pitch: number): void {
   const { sampleRate } = sound;
-  const volumes = measureVolume(original, sampleRate);
-  const samples = rebuildSound(original, harmonics, volumes, sampleRate);
+  // Long recordings would take too long to rebuild, so stop after 10 seconds.
+  const original = sound.getChannelData(0).subarray(0, sampleRate * 10);
+  const snapshots = takeSnapshots(original, pitch, sampleRate);
+  const samples = rebuildSound(original, snapshots, sampleRate);
   const peak = findPeak(samples);
 
   copy = context.createBuffer(1, samples.length, sampleRate);
@@ -100,8 +100,8 @@ function showCopy(sound: AudioBuffer, harmonics: Harmonic[]): void {
   copySection.hidden = false;
   playCopyButton.disabled = peak === 0;
   copyNote.textContent = peak
-    ? "Built only from the harmonics and the volume measured above."
-    : "The copy is silent.";
+    ? `Built only from the volume and ${snapshots.length} snapshots of the harmonics.`
+    : "Silent: no snapshots of the harmonics yet.";
   drawWaveform(copyCanvas, samples, peak, measureVolume(samples, sampleRate));
 }
 
@@ -124,8 +124,8 @@ async function openFile(file: File): Promise<void> {
         `${sound.numberOfChannels} channel(s).`,
     );
     showWaveform(sound);
-    const harmonics = showPitch(sound);
-    showCopy(sound, harmonics);
+    const pitch = showPitch(sound);
+    if (pitch) showCopy(sound, pitch);
   } catch (error) {
     console.error(error);
     const reason = error instanceof Error ? error.message : String(error);
